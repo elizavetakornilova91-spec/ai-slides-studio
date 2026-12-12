@@ -2,6 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { DEMO_PRESENTATIONS } from '@/lib/demo-data';
+import {
+  deletePresentationFromDB,
+  loadLocalSetting,
+  loadPresentations,
+  saveLocalSetting,
+  savePresentation,
+} from '@/lib/storage';
 import { Presentation } from '@/types/presentation';
 import { ProjectsHome } from '@/components/ProjectsHome';
 import { PresentationWorkspace } from '@/components/PresentationWorkspace';
@@ -10,10 +17,17 @@ export default function HomePage() {
   const [presentations, setPresentations] =
     useState<Presentation[]>(DEMO_PRESENTATIONS);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(() =>
+    loadLocalSetting<boolean>('ai-slides-dark-mode', false)
+  );
+
+  useEffect(() => {
+    loadPresentations().then((items) => setPresentations(items));
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    saveLocalSetting('ai-slides-dark-mode', darkMode);
   }, [darkMode]);
 
   const activePresentation = presentations.find((p) => p.id === activeId);
@@ -52,17 +66,24 @@ export default function HomePage() {
       ],
     };
     setPresentations((prev) => [newPres, ...prev]);
+    savePresentation(newPres);
     setActiveId(newPres.id);
   };
 
   const handleRenameProject = (id: string, title: string) => {
     setPresentations((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, title, updatedAt: Date.now() } : p))
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const updated = { ...p, title, updatedAt: Date.now() };
+        savePresentation(updated);
+        return updated;
+      })
     );
   };
 
   const handleDeleteProject = (id: string) => {
     setPresentations((prev) => prev.filter((p) => p.id !== id));
+    deletePresentationFromDB(id);
     if (activeId === id) setActiveId(null);
   };
 
@@ -70,6 +91,7 @@ export default function HomePage() {
     setPresentations((prev) =>
       prev.map((p) => (p.id === updated.id ? updated : p))
     );
+    savePresentation(updated);
   };
 
   if (activePresentation) {

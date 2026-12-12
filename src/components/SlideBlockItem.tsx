@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
+  AlertTriangle,
   AlignCenter,
   AlignLeft,
   AlignRight,
@@ -13,6 +14,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PresentationStyle, SlideBlock } from '@/types/presentation';
+import { preventOrphans } from '@/lib/typography';
+import { SlideChartBlock } from './SlideChartBlock';
+import { SlideTableBlock } from './SlideTableBlock';
+import { SlideImageBlock } from './SlideImageBlock';
 
 interface SlideBlockItemProps {
   block: SlideBlock;
@@ -36,6 +41,21 @@ export function SlideBlockItem({
 
   const resizeStartY = useRef<number | null>(null);
   const startHeight = useRef<number>(block.minHeight ?? 64);
+  const textRef = useRef<HTMLDivElement | null>(null);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  const fontSize = block.fontSize ?? (block.type === 'heading' ? 36 : 18);
+
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    const check = () => {
+      // Детекция переполнения: если текст выше 260px или превышает minHeight
+      const maxAllowed = block.minHeight ? Math.max(block.minHeight, 220) : 260;
+      setIsOverflowing(el.scrollHeight > maxAllowed);
+    };
+    check();
+  }, [block.content, fontSize, block.minHeight]);
 
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -78,7 +98,10 @@ export function SlideBlockItem({
     window.addEventListener('pointerup', onUp);
   };
 
-  const fontSize = block.fontSize ?? (block.type === 'heading' ? 36 : 18);
+  const handleAutoShrink = () => {
+    const nextSize = Math.max(12, fontSize - 4);
+    onUpdate({ fontSize: nextSize });
+  };
 
   return (
     <div
@@ -202,25 +225,79 @@ export function SlideBlockItem({
         </div>
       )}
 
-      {/* Прямое inline-редактирование текста по клику */}
-      <div
-        contentEditable
-        suppressContentEditableWarning
-        onBlur={(e) => onUpdate({ content: e.currentTarget.innerText })}
-        style={{
-          fontSize: `${fontSize}px`,
-          fontWeight: block.fontWeight ?? (block.type === 'heading' ? 'bold' : 'normal'),
-          fontStyle: block.fontStyle ?? 'normal',
-          textAlign: block.textAlign ?? 'left',
-          color: block.color ?? (block.type === 'heading' ? styleConfig.textPrimary : styleConfig.textSecondary),
-          fontFamily: block.type === 'heading' ? styleConfig.fontHeading : styleConfig.fontBody,
-          lineHeight: block.type === 'heading' ? 1.15 : 1.45,
-          whiteSpace: 'pre-wrap',
-        }}
-        className="w-full outline-none focus:outline-none"
-      >
-        {block.content}
-      </div>
+      {/* Контент блока по типу */}
+      {block.type === 'chart' ? (
+        <SlideChartBlock
+          block={block}
+          styleConfig={styleConfig}
+          isSelected={isSelected}
+          onUpdate={onUpdate}
+        />
+      ) : block.type === 'table' ? (
+        <SlideTableBlock
+          block={block}
+          styleConfig={styleConfig}
+          isSelected={isSelected}
+          onUpdate={onUpdate}
+        />
+      ) : block.type === 'image' ? (
+        <SlideImageBlock
+          block={block}
+          styleConfig={styleConfig}
+          isSelected={isSelected}
+          onUpdate={onUpdate}
+        />
+      ) : (
+        <div
+          ref={textRef}
+          contentEditable
+          suppressContentEditableWarning
+          onBlur={(e) =>
+            onUpdate({ content: preventOrphans(e.currentTarget.innerText) })
+          }
+          style={{
+            fontSize: `${fontSize}px`,
+            fontWeight:
+              block.fontWeight ?? (block.type === 'heading' ? 'bold' : 'normal'),
+            fontStyle: block.fontStyle ?? 'normal',
+            textAlign: block.textAlign ?? 'left',
+            color:
+              block.color ??
+              (block.type === 'heading'
+                ? styleConfig.textPrimary
+                : styleConfig.textSecondary),
+            fontFamily:
+              block.type === 'heading'
+                ? styleConfig.fontHeading
+                : styleConfig.fontBody,
+            lineHeight: block.type === 'heading' ? 1.15 : 1.45,
+            whiteSpace: 'pre-wrap',
+          }}
+          className="w-full outline-none focus:outline-none"
+        >
+          {block.content}
+        </div>
+      )}
+
+      {/* Индикатор переполнения (Overflow Guard) */}
+      {isOverflowing && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mt-2 flex items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] text-amber-900"
+        >
+          <span className="inline-flex items-center gap-1 font-medium">
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+            Текст переполняет блок
+          </span>
+          <button
+            type="button"
+            onClick={handleAutoShrink}
+            className="rounded bg-amber-600 px-2 py-0.5 font-medium text-white hover:bg-amber-700"
+          >
+            Уменьшить шрифт
+          </button>
+        </div>
+      )}
 
       {/* Ручка изменения высоты (resize) */}
       {isSelected && (

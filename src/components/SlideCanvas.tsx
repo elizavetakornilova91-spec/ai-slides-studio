@@ -15,7 +15,7 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable';
 import { motion } from 'framer-motion';
-import { Plus } from 'lucide-react';
+import { BarChart3, Image as ImageIcon, Plus, Table as TableIcon } from 'lucide-react';
 import { PresentationStyle, Slide, SlideBlock } from '@/types/presentation';
 import { SlideBlockItem } from './SlideBlockItem';
 
@@ -68,17 +68,35 @@ export function SlideCanvas({
     }
   };
 
-  const handleAddTextBlock = () => {
-    const newBlock: SlideBlock = {
+  const handleAddBlock = (type: 'text' | 'chart' | 'table' | 'image') => {
+    const base: SlideBlock = {
       id: `block-${Date.now()}`,
-      type: 'text',
-      content: 'Новый текстовый блок — кликните для редактирования',
+      type,
+      content:
+        type === 'text'
+          ? 'Новый текстовый блок — кликните для редактирования'
+          : '',
       fontSize: 18,
       fontWeight: 'normal',
       textAlign: 'left',
     };
-    onUpdateSlide({ blocks: [...slide.blocks, newBlock] });
-    onSelectBlock(newBlock.id);
+    if (type === 'chart') {
+      base.chartData = {
+        kind: 'bar',
+        labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+        values: [24, 42, 58, 86],
+      };
+    } else if (type === 'table') {
+      base.tableData = {
+        headers: ['Показатель', '2025', '2026'],
+        rows: [
+          ['Выручка', '12M ₽', '38M ₽'],
+          ['Пользователи', '3 200', '14 500'],
+        ],
+      };
+    }
+    onUpdateSlide({ blocks: [...slide.blocks, base] });
+    onSelectBlock(base.id);
   };
 
   const gridClass =
@@ -175,21 +193,68 @@ export function SlideCanvas({
       {/* Нижняя строка канваса */}
       <div className="mt-4 flex items-center justify-between">
         {!readOnly ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleAddTextBlock();
-            }}
-            style={{
-              color: styleConfig.textSecondary,
-              borderColor: styleConfig.border,
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition hover:opacity-80"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Добавить текст
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAddBlock('text');
+              }}
+              style={{
+                color: styleConfig.textSecondary,
+                borderColor: styleConfig.border,
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition hover:opacity-80"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Текст
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAddBlock('chart');
+              }}
+              style={{
+                color: styleConfig.textSecondary,
+                borderColor: styleConfig.border,
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition hover:opacity-80"
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              График
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAddBlock('table');
+              }}
+              style={{
+                color: styleConfig.textSecondary,
+                borderColor: styleConfig.border,
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition hover:opacity-80"
+            >
+              <TableIcon className="h-3.5 w-3.5" />
+              Таблица
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAddBlock('image');
+              }}
+              style={{
+                color: styleConfig.textSecondary,
+                borderColor: styleConfig.border,
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition hover:opacity-80"
+            >
+              <ImageIcon className="h-3.5 w-3.5" />
+              Фото
+            </button>
+          </div>
         ) : (
           <span />
         )}

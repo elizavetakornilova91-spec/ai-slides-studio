@@ -25,8 +25,10 @@ import {
   Moon,
   Palette,
   Plus,
+  Redo2,
   Sun,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import { Presentation, Slide } from '@/types/presentation';
@@ -111,6 +113,30 @@ export function PresentationWorkspace({
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [rightTab, setRightTab] = useState<'layouts' | 'styles'>('layouts');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [past, setPast] = useState<Presentation[]>([]);
+  const [future, setFuture] = useState<Presentation[]>([]);
+
+  const applyChange = (updated: Presentation) => {
+    setPast((prev) => [...prev.slice(-29), presentation]);
+    setFuture([]);
+    onChangePresentation(updated);
+  };
+
+  const handleUndo = () => {
+    if (past.length === 0) return;
+    const previous = past[past.length - 1];
+    setPast((prev) => prev.slice(0, -1));
+    setFuture((prev) => [presentation, ...prev]);
+    onChangePresentation(previous);
+  };
+
+  const handleRedo = () => {
+    if (future.length === 0) return;
+    const next = future[0];
+    setFuture((prev) => prev.slice(1));
+    setPast((prev) => [...prev, presentation]);
+    onChangePresentation(next);
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -151,7 +177,7 @@ export function PresentationWorkspace({
     const reordered = arrayMove(presentation.slides, oldIndex, newIndex).map(
       (s, idx) => ({ ...s, order: idx })
     );
-    onChangePresentation({
+    applyChange({
       ...presentation,
       updatedAt: Date.now(),
       slides: reordered,
@@ -159,7 +185,7 @@ export function PresentationWorkspace({
   };
 
   const handleUpdateSlide = (slideId: string, patch: Partial<Slide>) => {
-    onChangePresentation({
+    applyChange({
       ...presentation,
       updatedAt: Date.now(),
       slides: presentation.slides.map((s) =>
@@ -286,6 +312,25 @@ export function PresentationWorkspace({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={past.length === 0}
+            onClick={handleUndo}
+            className="rounded-lg border border-[var(--border-subtle)] p-2 text-[var(--text-muted)] disabled:opacity-35 hover:bg-[var(--bg-subtle)]"
+            title="Отменить (Undo)"
+          >
+            <Undo2 className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            disabled={future.length === 0}
+            onClick={handleRedo}
+            className="rounded-lg border border-[var(--border-subtle)] p-2 text-[var(--text-muted)] disabled:opacity-35 hover:bg-[var(--bg-subtle)]"
+            title="Повторить (Redo)"
+          >
+            <Redo2 className="h-4 w-4" />
+          </button>
+          <div className="h-4 w-px bg-[var(--border-subtle)]" />
           <button
             type="button"
             onClick={onToggleDarkMode}
@@ -431,7 +476,7 @@ export function PresentationWorkspace({
                       key={st.id}
                       type="button"
                       onClick={() =>
-                        onChangePresentation({
+                        applyChange({
                           ...presentation,
                           styleId: st.id,
                           updatedAt: Date.now(),
