@@ -3,27 +3,42 @@
 import React, { useEffect, useState } from 'react';
 import { DEMO_PRESENTATIONS } from '@/lib/demo-data';
 import {
+  deleteCustomStyle,
   deletePresentationFromDB,
+  loadCustomStyles,
   loadLocalSetting,
   loadPresentations,
+  saveCustomStyle,
   saveLocalSetting,
   savePresentation,
 } from '@/lib/storage';
-import { Presentation } from '@/types/presentation';
+import { LLMProvider } from '@/lib/llm';
+import { Presentation, PresentationStyle, Slide } from '@/types/presentation';
 import { ProjectsHome } from '@/components/ProjectsHome';
 import { PresentationWorkspace } from '@/components/PresentationWorkspace';
+import { GenerateModal } from '@/components/GenerateModal';
 
 export default function HomePage() {
   const [presentations, setPresentations] =
     useState<Presentation[]>(DEMO_PRESENTATIONS);
+  const [customStyles, setCustomStyles] = useState<PresentationStyle[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [showGenerate, setShowGenerate] = useState(false);
+  const [preferredProvider, setPreferredProvider] = useState<LLMProvider>(() =>
+    loadLocalSetting<LLMProvider>('ai-slides-llm-provider', 'auto')
+  );
   const [darkMode, setDarkMode] = useState(() =>
     loadLocalSetting<boolean>('ai-slides-dark-mode', false)
   );
 
   useEffect(() => {
     loadPresentations().then((items) => setPresentations(items));
+    loadCustomStyles().then((styles) => setCustomStyles(styles));
   }, []);
+
+  useEffect(() => {
+    saveLocalSetting('ai-slides-llm-provider', preferredProvider);
+  }, [preferredProvider]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -94,11 +109,47 @@ export default function HomePage() {
     savePresentation(updated);
   };
 
+  const handleStartGenerated = (pres: Presentation) => {
+    setPresentations((prev) => [pres, ...prev]);
+    savePresentation(pres);
+    setActiveId(pres.id);
+  };
+
+  const handleAppendSlide = (presId: string, slide: Slide) => {
+    setPresentations((prev) =>
+      prev.map((p) => {
+        if (p.id !== presId) return p;
+        const updated = {
+          ...p,
+          updatedAt: Date.now(),
+          slides: [...p.slides, slide],
+        };
+        savePresentation(updated);
+        return updated;
+      })
+    );
+  };
+
+  const handleAddCustomStyle = (style: PresentationStyle) => {
+    setCustomStyles((prev) => [...prev, style]);
+    saveCustomStyle(style);
+  };
+
+  const handleDeleteCustomStyle = (id: string) => {
+    setCustomStyles((prev) => prev.filter((s) => s.id !== id));
+    deleteCustomStyle(id);
+  };
+
   if (activePresentation) {
     return (
       <PresentationWorkspace
         presentation={activePresentation}
         darkMode={darkMode}
+        preferredProvider={preferredProvider}
+        customStyles={customStyles}
+        onChangeProvider={setPreferredProvider}
+        onAddCustomStyle={handleAddCustomStyle}
+        onDeleteCustomStyle={handleDeleteCustomStyle}
         onToggleDarkMode={() => setDarkMode((d) => !d)}
         onBack={() => setActiveId(null)}
         onChangePresentation={handleChangePresentation}
@@ -107,14 +158,25 @@ export default function HomePage() {
   }
 
   return (
-    <ProjectsHome
-      presentations={presentations}
-      darkMode={darkMode}
-      onToggleDarkMode={() => setDarkMode((d) => !d)}
-      onOpenProject={(id) => setActiveId(id)}
-      onCreateProject={handleCreateProject}
-      onRenameProject={handleRenameProject}
-      onDeleteProject={handleDeleteProject}
-    />
+    <>
+      <ProjectsHome
+        presentations={presentations}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((d) => !d)}
+        onOpenProject={(id) => setActiveId(id)}
+        onCreateProject={handleCreateProject}
+        onOpenGenerateModal={() => setShowGenerate(true)}
+        onRenameProject={handleRenameProject}
+        onDeleteProject={handleDeleteProject}
+      />
+      <GenerateModal
+        isOpen={showGenerate}
+        onClose={() => setShowGenerate(false)}
+        preferredProvider={preferredProvider}
+        onChangeProvider={setPreferredProvider}
+        onStartPresentation={handleStartGenerated}
+        onAppendSlide={handleAppendSlide}
+      />
+    </>
   );
 }

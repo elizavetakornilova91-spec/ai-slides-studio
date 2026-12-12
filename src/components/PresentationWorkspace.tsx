@@ -21,23 +21,31 @@ import {
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
+  Loader2,
   Maximize2,
   Moon,
   Palette,
   Plus,
   Redo2,
+  Sparkles,
   Sun,
   Trash2,
   Undo2,
   X,
 } from 'lucide-react';
-import { Presentation, Slide } from '@/types/presentation';
+import { LLMProvider } from '@/lib/llm';
+import { Presentation, PresentationStyle, Slide } from '@/types/presentation';
 import { BUILTIN_STYLES, LAYOUT_GALLERY } from '@/lib/styles';
 import { SlideCanvas } from './SlideCanvas';
 
 interface PresentationWorkspaceProps {
   presentation: Presentation;
   darkMode: boolean;
+  preferredProvider: LLMProvider;
+  customStyles: PresentationStyle[];
+  onChangeProvider: (p: LLMProvider) => void;
+  onAddCustomStyle: (s: PresentationStyle) => void;
+  onDeleteCustomStyle: (id: string) => void;
   onToggleDarkMode: () => void;
   onBack: () => void;
   onChangePresentation: (updated: Presentation) => void;
@@ -103,6 +111,11 @@ function SortableSlideThumb({
 export function PresentationWorkspace({
   presentation,
   darkMode,
+  preferredProvider,
+  customStyles,
+  onChangeProvider,
+  onAddCustomStyle,
+  onDeleteCustomStyle,
   onToggleDarkMode,
   onBack,
   onChangePresentation,
@@ -111,10 +124,25 @@ export function PresentationWorkspace({
     presentation.slides[0]?.id ?? ''
   );
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
-  const [rightTab, setRightTab] = useState<'layouts' | 'styles'>('layouts');
+  const [rightTab, setRightTab] = useState<'layouts' | 'styles' | 'ai'>('layouts');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [past, setPast] = useState<Presentation[]>([]);
   const [future, setFuture] = useState<Presentation[]>([]);
+
+  // AI-редактор
+  const [aiScope, setAiScope] = useState<'block' | 'slide' | 'presentation'>('slide');
+  const [aiInstruction, setAiInstruction] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiPreview, setAiPreview] = useState<{
+    before: string;
+    after: string;
+    updatedPresentation: Presentation;
+  } | null>(null);
+
+  // Кастомный стиль
+  const [stylePrompt, setStylePrompt] = useState('');
+  const [styleLoading, setStyleLoading] = useState(false);
 
   const applyChange = (updated: Presentation) => {
     setPast((prev) => [...prev.slice(-29), presentation]);
@@ -146,9 +174,9 @@ export function PresentationWorkspace({
     presentation.slides.find((s) => s.id === activeSlideId) ??
     presentation.slides[0];
 
+  const allStyles = [...BUILTIN_STYLES, ...customStyles];
   const activeStyle =
-    BUILTIN_STYLES.find((s) => s.id === presentation.styleId) ??
-    BUILTIN_STYLES[0];
+    allStyles.find((s) => s.id === presentation.styleId) ?? BUILTIN_STYLES[0];
 
   useEffect(() => {
     if (!isFullscreen) return;
@@ -239,6 +267,116 @@ export function PresentationWorkspace({
     }
   };
 
+  const handleRunAiEdit = async () => {
+    if (!aiInstruction.trim() || !activeSlide) return;
+    setAiLoading(true);
+    setAiError(null);
+    setAiPreview(null);
+
+    const targetBlock = activeSlide.blocks.find((b) => b.id === selectedBlockId);
+    const effectiveScope =
+      aiScope === 'block' && !targetBlock ? 'slide' : aiScope;
+
+    const targetData =
+      effectiveScope === 'block'
+        ? targetBlock
+        : effectiveScope === 'slide'
+          ? activeSlide
+          : presentation.slides;
+
+    try {
+      const res = await fetch('/api/edit-block', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scope: effectiveScope,
+          instruction: aiInstruction.trim(),
+          targetData,
+          preferredProvider,
+        }),
+      });
+      const json = (await res.json()) as {
+        updatedData?: unknown;
+        error?: string;
+      };
+      if (!res.ok || !json.updatedData) {
+        throw new Error(json.error || 'Ошибка AI-редактора');
+      }
+
+      let updatedPres: Presentation = presentation;
+      if (effectiveScope === 'block' && targetBlock) {
+        const nextBlock = json.updatedData as typeof targetBlock;
+        updatedPres = {
+          ...presentation,
+          updatedAt: Date.now(),
+          slides: presentation.slides.map((s) =>
+            s.id === activeSlide.id
+              ? {
+                  ...s,
+                  blocks: s.blocks.map((b) =>
+                    b.id === targetBlock.id ? { ...b, ...nextBlock } : b
+                  ),
+                }
+              : s
+          ),
+        };
+      } else if (effectiveScope === 'slide') {
+        const nextSlide = json.updatedData as Slide;
+        updatedPres = {
+          ...presentation,
+          updatedAt: Date.now(),
+          slides: presentation.slides.map((s) =>
+            s.id === activeSlide.id ? { ...s, ...nextSlide } : s
+          ),
+        };
+      } else {
+        const nextSlides = json.updatedData as Slide[];
+        updatedPres = {
+          ...presentation,
+          updatedAt: Date.now(),
+          slides: nextSlides,
+        };
+      }
+
+      setAiPreview({
+        before: JSON.stringify(targetData, null, 2).slice(0, 350),
+        after: JSON.stringify(json.updatedData, null, 2).slice(0, 350),
+        updatedPresentation: updatedPres,
+      });
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Ошибка AI');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleGenerateCustomStyle = async () => {
+    if (!stylePrompt.trim()) return;
+    setStyleLoading(true);
+    try {
+      const res = await fetch('/api/generate-style', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: stylePrompt.trim(), preferredProvider }),
+      });
+      const json = (await res.json()) as {
+        style?: PresentationStyle;
+        error?: string;
+      };
+      if (res.ok && json.style) {
+        onAddCustomStyle(json.style);
+        applyChange({
+          ...presentation,
+          styleId: json.style.id,
+          updatedAt: Date.now(),
+        });
+        setStylePrompt('');
+      }
+    } finally {
+      setStyleLoading(false);
+    }
+  };
+
   if (isFullscreen && activeSlide) {
     const currentIdx = presentation.slides.findIndex(
       (s) => s.id === activeSlide.id
@@ -312,6 +450,16 @@ export function PresentationWorkspace({
         </div>
 
         <div className="flex items-center gap-2">
+          <select
+            value={preferredProvider}
+            onChange={(e) => onChangeProvider(e.target.value as LLMProvider)}
+            className="hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-1.5 text-xs outline-none sm:block"
+            title="Активная LLM-модель"
+          >
+            <option value="auto">LLM: Auto</option>
+            <option value="gemini">Gemini Hydrogen</option>
+            <option value="groq">Groq (GPT)</option>
+          </select>
           <button
             type="button"
             disabled={past.length === 0}
@@ -410,13 +558,13 @@ export function PresentationWorkspace({
           )}
         </main>
 
-        {/* Правая панель: Галерея макетов и 5 стилей */}
+        {/* Правая панель: Галерея макетов, Стили и AI-редактор */}
         <aside className="flex w-full shrink-0 flex-col border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:w-72 lg:border-t-0 lg:border-l">
-          <div className="grid grid-cols-2 border-b border-[var(--border-subtle)]">
+          <div className="grid grid-cols-3 border-b border-[var(--border-subtle)]">
             <button
               type="button"
               onClick={() => setRightTab('layouts')}
-              className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium transition ${
+              className={`flex items-center justify-center gap-1 py-2.5 text-xs font-medium transition ${
                 rightTab === 'layouts'
                   ? 'border-b-2 border-blue-600 text-blue-600'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
@@ -428,14 +576,26 @@ export function PresentationWorkspace({
             <button
               type="button"
               onClick={() => setRightTab('styles')}
-              className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium transition ${
+              className={`flex items-center justify-center gap-1 py-2.5 text-xs font-medium transition ${
                 rightTab === 'styles'
                   ? 'border-b-2 border-blue-600 text-blue-600'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
               }`}
             >
               <Palette className="h-3.5 w-3.5" />
-              Стили (5)
+              Стили
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightTab('ai')}
+              className={`flex items-center justify-center gap-1 py-2.5 text-xs font-medium transition ${
+                rightTab === 'ai'
+                  ? 'border-b-2 border-blue-600 text-blue-600'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              AI
             </button>
           </div>
 
@@ -469,12 +629,33 @@ export function PresentationWorkspace({
 
             {rightTab === 'styles' && (
               <div className="flex flex-col gap-2.5">
-                {BUILTIN_STYLES.map((st) => {
+                <div className="rounded-xl border border-[var(--border-subtle)] p-2.5">
+                  <p className="mb-1.5 text-[11px] font-semibold">
+                    Создать свой стиль по промпту
+                  </p>
+                  <div className="flex gap-1.5">
+                    <input
+                      value={stylePrompt}
+                      onChange={(e) => setStylePrompt(e.target.value)}
+                      placeholder="Напр.: Киберпанк неон..."
+                      className="min-w-0 flex-1 rounded-lg border border-[var(--border-subtle)] bg-transparent px-2 py-1 text-xs outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={styleLoading}
+                      onClick={handleGenerateCustomStyle}
+                      className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {styleLoading ? '...' : 'OK'}
+                    </button>
+                  </div>
+                </div>
+
+                {allStyles.map((st) => {
                   const isCurrent = presentation.styleId === st.id;
                   return (
-                    <button
+                    <div
                       key={st.id}
-                      type="button"
                       onClick={() =>
                         applyChange({
                           ...presentation,
@@ -482,38 +663,141 @@ export function PresentationWorkspace({
                           updatedAt: Date.now(),
                         })
                       }
-                      className={`flex items-start gap-3 rounded-xl border p-3 text-left transition ${
+                      className={`flex cursor-pointer items-start justify-between gap-2 rounded-xl border p-3 text-left transition ${
                         isCurrent
                           ? 'border-blue-600 bg-blue-50/60 dark:bg-blue-950/30'
                           : 'border-[var(--border-subtle)] hover:border-blue-400/50'
                       }`}
                     >
-                      <div
-                        style={{
-                          backgroundColor: st.bgSlide,
-                          borderColor: st.border,
-                        }}
-                        className="flex h-10 w-14 shrink-0 items-center justify-center rounded-md border"
-                      >
-                        <span
+                      <div className="flex items-start gap-2.5">
+                        <div
                           style={{
-                            color: st.textPrimary,
-                            fontFamily: st.fontHeading,
+                            backgroundColor: st.bgSlide,
+                            borderColor: st.border,
                           }}
-                          className="text-xs font-bold"
+                          className="flex h-10 w-12 shrink-0 items-center justify-center rounded-md border"
                         >
-                          Aa
-                        </span>
+                          <span
+                            style={{
+                              color: st.textPrimary,
+                              fontFamily: st.fontHeading,
+                            }}
+                            className="text-xs font-bold"
+                          >
+                            Aa
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold">{st.name}</p>
+                          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                            {st.description}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold">{st.name}</p>
-                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                          {st.description}
-                        </p>
-                      </div>
-                    </button>
+                      {st.isCustom && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteCustomStyle(st.id);
+                          }}
+                          className="rounded p-1 text-rose-500 hover:bg-rose-50"
+                          title="Удалить стиль"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
+              </div>
+            )}
+
+            {rightTab === 'ai' && (
+              <div className="flex flex-col gap-3">
+                <div>
+                  <p className="mb-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                    Область редактирования
+                  </p>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        ['block', 'Блок'],
+                        ['slide', 'Слайд'],
+                        ['presentation', 'Вся'],
+                      ] as const
+                    ).map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setAiScope(val)}
+                        className={`rounded-lg py-1.5 text-xs font-medium ${
+                          aiScope === val
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <textarea
+                  rows={3}
+                  value={aiInstruction}
+                  onChange={(e) => setAiInstruction(e.target.value)}
+                  placeholder="Напр.: Сократи текст вдвое или переведи на английский"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-transparent p-2.5 text-xs outline-none focus:border-blue-600"
+                />
+
+                <button
+                  type="button"
+                  disabled={aiLoading}
+                  onClick={handleRunAiEdit}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {aiLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Предпросмотр правок
+                </button>
+
+                {aiError && (
+                  <p className="rounded-lg bg-rose-50 p-2 text-[11px] text-rose-600">
+                    {aiError}
+                  </p>
+                )}
+
+                {aiPreview && (
+                  <div className="flex flex-col gap-2 rounded-xl border border-blue-500/40 bg-blue-50/40 p-2.5 text-[11px] dark:bg-blue-950/20">
+                    <p className="font-semibold">Сравнение «До и После»:</p>
+                    <div className="max-h-24 overflow-auto rounded bg-white/80 p-1.5 font-mono text-[10px] text-rose-700 dark:bg-slate-900">
+                      - {aiPreview.before}
+                    </div>
+                    <div className="max-h-24 overflow-auto rounded bg-white/80 p-1.5 font-mono text-[10px] text-emerald-700 dark:bg-slate-900">
+                      + {aiPreview.after}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          applyChange(aiPreview.updatedPresentation);
+                          setAiPreview(null);
+                          setAiInstruction('');
+                        }}
+                        className="flex-1 rounded-lg bg-emerald-600 py-1.5 font-medium text-white hover:bg-emerald-700"
+                      >
+                        Применить
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAiPreview(null)}
+                        className="flex-1 rounded-lg border border-[var(--border-subtle)] py-1.5 font-medium"
+                      >
+                        Отмена
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

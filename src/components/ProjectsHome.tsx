@@ -21,6 +21,7 @@ interface ProjectsHomeProps {
   onToggleDarkMode: () => void;
   onOpenProject: (id: string) => void;
   onCreateProject: () => void;
+  onOpenGenerateModal: () => void;
   onRenameProject: (id: string, title: string) => void;
   onDeleteProject: (id: string) => void;
 }
@@ -31,6 +32,7 @@ export function ProjectsHome({
   onToggleDarkMode,
   onOpenProject,
   onCreateProject,
+  onOpenGenerateModal,
   onRenameProject,
   onDeleteProject,
 }: ProjectsHomeProps) {
@@ -79,11 +81,19 @@ export function ProjectsHome({
             </button>
             <button
               type="button"
-              onClick={onCreateProject}
+              onClick={onOpenGenerateModal}
               className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700"
             >
+              <Sparkles className="h-4 w-4" />
+              Создать с AI
+            </button>
+            <button
+              type="button"
+              onClick={onCreateProject}
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 text-sm font-medium transition hover:bg-[var(--bg-subtle)]"
+            >
               <Plus className="h-4 w-4" />
-              Новая презентация
+              Пустая
             </button>
           </div>
         </div>
