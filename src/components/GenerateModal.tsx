@@ -23,6 +23,9 @@ export function GenerateModal({
   onAppendSlide,
 }: GenerateModalProps) {
   const [topic, setTopic] = useState('');
+  const [sourceText, setSourceText] = useState('');
+  const [sourceMode, setSourceMode] = useState<'preserve' | 'restructure'>('restructure');
+  const [inputTab, setInputTab] = useState<'topic' | 'materials'>('topic');
   const [slideCount, setSlideCount] = useState(6);
   const [isGenerating, setIsGenerating] = useState(false);
   const [statusText, setStatusText] = useState('');
@@ -30,9 +33,29 @@ export function GenerateModal({
 
   if (!isOpen) return null;
 
+  const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setStatusText(`Читаю файл ${file.name}...`);
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const res = await fetch('/api/import-file', { method: 'POST', body: formData });
+      const json = (await res.json()) as { text?: string; error?: string };
+      if (!res.ok) throw new Error(json.error || 'Ошибка импорта');
+      setSourceText(json.text || '');
+      if (!topic) setTopic(file.name.replace(/\.[^.]+$/, ''));
+      setStatusText(`Файл ${file.name} загружен`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка импорта');
+    }
+  };
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!topic.trim() || isGenerating) return;
+    if (isGenerating) return;
+    if (inputTab === 'topic' && !topic.trim()) return;
+    if (inputTab === 'materials' && !sourceText.trim()) return;
 
     setIsGenerating(true);
     setError(null);
@@ -43,9 +66,12 @@ export function GenerateModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          topic: topic.trim(),
+          topic: topic.trim() || 'Презентация из материалов',
           slideCount,
           preferredProvider,
+          ...(inputTab === 'materials'
+            ? { sourceText: sourceText.trim(), mode: sourceMode }
+            : {}),
         }),
       });
 
@@ -125,20 +151,73 @@ export function GenerateModal({
           </button>
         </div>
 
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-subtle)] p-1">
+          <button
+            type="button"
+            onClick={() => setInputTab('topic')}
+            className={`rounded-lg py-1.5 text-xs font-medium ${
+              inputTab === 'topic' ? 'bg-[var(--bg-panel)] shadow-sm' : 'text-[var(--text-muted)]'
+            }`}
+          >
+            По теме
+          </button>
+          <button
+            type="button"
+            onClick={() => setInputTab('materials')}
+            className={`rounded-lg py-1.5 text-xs font-medium ${
+              inputTab === 'materials' ? 'bg-[var(--bg-panel)] shadow-sm' : 'text-[var(--text-muted)]'
+            }`}
+          >
+            Из материалов (DOCX/PDF/PPTX)
+          </button>
+        </div>
+
         <form onSubmit={handleGenerate} className="flex flex-col gap-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
-              Тема или промпт
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              placeholder="Например: Стратегия выхода SaaS-продукта на рынок B2B в 2026 году"
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-transparent p-3 text-sm outline-none focus:border-blue-600"
-            />
-          </div>
+          {inputTab === 'topic' ? (
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
+                Тема или промпт
+              </label>
+              <textarea
+                rows={3}
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="Например: Стратегия выхода SaaS-продукта на рынок B2B в 2026 году"
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-transparent p-3 text-sm outline-none focus:border-blue-600"
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="cursor-pointer rounded-xl border border-dashed border-blue-500/60 px-3 py-2 text-xs font-medium text-blue-600 hover:bg-blue-50/40">
+                  Загрузить DOCX / PDF / PPTX
+                  <input
+                    type="file"
+                    accept=".docx,.pdf,.pptx,.txt,.md"
+                    onChange={handleFileImport}
+                    className="hidden"
+                  />
+                </label>
+                <select
+                  value={sourceMode}
+                  onChange={(e) =>
+                    setSourceMode(e.target.value as 'preserve' | 'restructure')
+                  }
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-2 text-xs outline-none"
+                >
+                  <option value="restructure">Переработать с AI</option>
+                  <option value="preserve">Сохранить формулировки</option>
+                </select>
+              </div>
+              <textarea
+                rows={4}
+                value={sourceText}
+                onChange={(e) => setSourceText(e.target.value)}
+                placeholder="Вставьте исходный текст или загрузите файл выше..."
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-transparent p-3 text-xs outline-none focus:border-blue-600"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>

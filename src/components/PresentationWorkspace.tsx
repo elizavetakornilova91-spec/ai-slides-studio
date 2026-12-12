@@ -20,6 +20,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Download,
   LayoutGrid,
   Loader2,
   Maximize2,
@@ -36,6 +37,8 @@ import {
 import { LLMProvider } from '@/lib/llm';
 import { Presentation, PresentationStyle, Slide } from '@/types/presentation';
 import { BUILTIN_STYLES, LAYOUT_GALLERY } from '@/lib/styles';
+import { exportPresentationToPPTX } from '@/lib/export-pptx';
+import { exportPresentationToPDF } from '@/lib/export-pdf';
 import { SlideCanvas } from './SlideCanvas';
 
 interface PresentationWorkspaceProps {
@@ -486,6 +489,24 @@ export function PresentationWorkspace({
             title="Тема интерфейса"
           >
             {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => exportPresentationToPDF(presentation, activeStyle)}
+            className="hidden items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)] sm:inline-flex"
+            title="Векторный экспорт в PDF"
+          >
+            <Download className="h-3.5 w-3.5" />
+            PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => exportPresentationToPPTX(presentation, activeStyle)}
+            className="hidden items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)] sm:inline-flex"
+            title="Экспорт в редактируемый PPTX"
+          >
+            <Download className="h-3.5 w-3.5" />
+            PPTX
           </button>
           <button
             type="button"
