@@ -52,20 +52,20 @@ export function ProjectsHome({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-main)]">
+    <div className="min-h-screen text-[var(--text-main)]">
       {/* Верхняя навигация */}
-      <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/80 backdrop-blur-md">
+      <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/75 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
-              <Sparkles className="h-5 w-5" />
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-400/25 bg-blue-600/90 text-white shadow-[0_0_20px_rgba(37,99,235,0.35)]">
+              <Sparkles className="h-4 w-4" />
             </div>
             <div>
-              <h1 className="text-base font-semibold tracking-tight">
+              <h1 className="text-sm font-semibold tracking-tight">
                 AI Slides Studio
               </h1>
-              <p className="text-xs text-[var(--text-muted)]">
-                Презентации без нейрослопа
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Минималистичная студия презентаций
               </p>
             </div>
           </div>
@@ -137,7 +137,7 @@ export function ProjectsHome({
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: idx * 0.04 }}
-                  className="group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-sm transition hover:border-blue-500/40 hover:shadow-md"
+                  className="group flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 p-4 shadow-sm transition duration-200 hover:border-blue-500/40 hover:shadow-[0_12px_32px_rgba(3,7,18,0.45)]"
                 >
                   {/* Превью первого слайда */}
                   <div

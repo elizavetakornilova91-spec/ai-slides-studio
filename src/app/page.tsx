@@ -28,7 +28,7 @@ export default function HomePage() {
     loadLocalSetting<LLMProvider>('ai-slides-llm-provider', 'auto')
   );
   const [darkMode, setDarkMode] = useState(() =>
-    loadLocalSetting<boolean>('ai-slides-dark-mode', false)
+    loadLocalSetting<boolean>('ai-slides-navy-dark', true)
   );
 
   useEffect(() => {
@@ -41,8 +41,9 @@ export default function HomePage() {
   }, [preferredProvider]);
 
   useEffect(() => {
+    document.documentElement.classList.toggle('light', !darkMode);
     document.documentElement.classList.toggle('dark', darkMode);
-    saveLocalSetting('ai-slides-dark-mode', darkMode);
+    saveLocalSetting('ai-slides-navy-dark', darkMode);
   }, [darkMode]);
 
   const activePresentation = presentations.find((p) => p.id === activeId);
